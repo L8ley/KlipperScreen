@@ -280,6 +280,14 @@ preview tool still exists to match production.
 
 ---
 
+## Printer model clearance
+
+When editing a printer GLB, run this check from the repository root with Blender. It checks the guides, lead screws, belts, delta arm tubes, and pivot pins against the surrounding meshes in the illustrated pose.
+
+```sh
+blender --background --python-exit-code 1 --python tests/check_printer_clearance.py
+```
+
 ## TODO
 
 To have a more complete testing environment
