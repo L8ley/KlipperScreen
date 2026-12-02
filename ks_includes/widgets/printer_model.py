@@ -1,4 +1,5 @@
 import json
+import logging
 from functools import lru_cache
 from math import hypot, pi
 from pathlib import Path
@@ -8,7 +9,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gtk, Pango
 
-ASSETS = Path(__file__).resolve().parents[1] / "assets" / "corexy"
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
 # Keep the cards still while the leader lines follow their components around the machine.
 CALLOUTS = {"nozzle": (0.0, 0.30), "fan": (1.0, 0.09), "bed": (1.0, 0.77)}
 MIN_TOUCH_PX = 44
@@ -16,24 +17,49 @@ PIN_TOUCH_RADIUS = 15
 FRAMES_PER_STRIP = 6
 
 
-@lru_cache(maxsize=1)
-def load_anchors():
-    with (ASSETS / "anchors.json").open() as source:
+@lru_cache(maxsize=None)
+def load_anchors(format_id):
+    with (ASSETS / format_id / "anchors.json").open() as source:
         return json.load(source)
 
 
 # Bound decoded image memory independently of the number of viewing angles.
 @lru_cache(maxsize=2)
-def load_strip(row):
-    return GdkPixbuf.Pixbuf.new_from_file(str(ASSETS / f"views-{row}.png"))
+def load_strip(format_id, row):
+    return GdkPixbuf.Pixbuf.new_from_file(str(ASSETS / format_id / f"views-{row}.png"))
 
 
 class PrinterModel(Gtk.Overlay):
     def __init__(self, screen, parts, open_control):
         super().__init__()
         self.get_style_context().add_class("job-model")
-        self.anchors = load_anchors()
-        self.frame = self.drag_start_frame = 0
+        self.config = screen._config
+        self.printer_section = f"printer {screen.state.printer_name}"
+        kinematics = (screen.printer.get_config_section("printer") or {}).get("kinematics")
+        self.auto_format = {
+            "delta": "delta",
+            "cartesian": "bedslinger",
+            "corexz": "bedslinger",
+            "hybrid_corexz": "bedslinger",
+        }.get(kinematics, "corexy")
+        formats = {"corexy": _("CoreXY"), "bedslinger": _("Bed-slinger"), "delta": _("Delta")}
+        self.selector = Gtk.ComboBoxText(valign=Gtk.Align.CENTER)
+        self.selector.set_size_request(-1, MIN_TOUCH_PX)
+        self.selector.get_style_context().add_class("model-selector")
+        self.selector.get_accessible().set_name(_("Printer model"))
+        self.selector.set_tooltip_text(_("Choose printer model"))
+        self.selector.append("auto", f"{_('Auto')} · {formats[self.auto_format]}")
+        for format_id, label in formats.items():
+            self.selector.append(format_id, label)
+        choice = self.config.get_config().get(
+            self.printer_section, "printer_model", fallback="auto"
+        )
+        if not self.selector.set_active_id(choice):
+            logging.warning(
+                "Unknown printer_model %r in [%s]. Using Auto.", choice, self.printer_section
+            )
+            self.selector.set_active_id("auto")
+        self.drag_start_frame = 0
         self.buttons = {}
         self.readings = {}
         self.canvas = Gtk.DrawingArea(hexpand=True, vexpand=True, can_focus=True)
@@ -65,11 +91,28 @@ class PrinterModel(Gtk.Overlay):
             self.buttons[part] = button
             self.readings[part] = reading
             self.add_overlay(button)
+        self.show_selected_format()
+        self.selector.connect("changed", self.select_format)
         hint = Gtk.Label(label=_("Drag to rotate"), halign=Gtk.Align.START, valign=Gtk.Align.END)
         hint.get_style_context().add_class("model-hint")
         self.add_overlay(hint)
         self.set_overlay_pass_through(hint, True)
         self.connect("get-child-position", self.position_control)
+
+    def show_selected_format(self):
+        choice = self.selector.get_active_id()
+        self.format_id = self.auto_format if choice == "auto" else choice
+        self.anchors = load_anchors(self.format_id)
+        self.frame = 0
+        self.canvas.queue_draw()
+
+    def select_format(self, selector):
+        self.show_selected_format()
+        parser = self.config.get_config()
+        if not parser.has_section(self.printer_section):
+            parser.add_section(self.printer_section)
+        self.config.set(self.printer_section, "printer_model", selector.get_active_id())
+        self.config.save_user_config_options()
 
     def set_reading(self, part, text):
         if part in self.readings and self.readings[part].get_text() != text:
@@ -106,7 +149,7 @@ class PrinterModel(Gtk.Overlay):
     def draw_model(self, widget, ctx):
         x, y, size = self.model_rect()
         row, column = divmod(self.frame, FRAMES_PER_STRIP)
-        strip = load_strip(row)
+        strip = load_strip(self.format_id, row)
         edge = strip.get_height()
         frame = strip.new_subpixbuf(column * edge, 0, edge, edge)
         ctx.save()

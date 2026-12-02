@@ -250,6 +250,7 @@ class KlipperScreenConfig:
                     "screw_positions",
                     "power_devices",
                     "titlebar_items",
+                    "printer_model",
                     "hidden_sensors",
                     "z_babystep_values",
                     "extrude_distances",
@@ -929,6 +930,18 @@ class KlipperScreenConfig:
                 if opt["section"] not in save_config.sections():
                     save_config.add_section(opt["section"])
                 save_config.set(opt["section"], name, str(curval))
+
+        for section in self.config.sections():
+            if not section.startswith("printer ") or "printer_model" not in self.config[section]:
+                continue
+            choice = self.config[section]["printer_model"]
+            configured = (
+                self.user_cfg.get(section, "printer_model", fallback="auto")
+                if self.user_cfg is not None
+                else "auto"
+            )
+            if choice != configured:
+                save_config[section] = {"printer_model": choice}
 
         extra_sections = [i for i in self.config.sections() if i.startswith("displayed_macros")]
         extra_sections.extend([i for i in self.config.sections() if i.startswith("graph")])

@@ -171,6 +171,9 @@ class Panel(ScreenPanel):
         header.pack_start(thumbnail, False, False, 0)
         header.pack_start(self.labels["file"], True, True, 0)
         header.pack_end(self.details, False, False, 0)
+        header.pack_end(self.model.selector, False, False, 0)
+        self.model.selector.show_all()
+        self.model.selector.set_no_show_all(True)
         self.content.pack_start(header, False, False, 0)
         self.content.pack_start(self.pages, True, True, 0)
         self.content.pack_start(self.buttons["button_grid"], False, False, 0)
@@ -404,6 +407,7 @@ class Panel(ScreenPanel):
 
     def switch_info(self, widget=None, info=None):
         self.pages.set_visible_child(info)
+        self.model.selector.set_visible(info == self.overview)
         self.details.set_label(_("Details") if info == self.overview else _("Overview"))
 
     def toggle_details(self, widget):

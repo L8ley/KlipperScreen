@@ -753,7 +753,8 @@ keyboard_box {
     font-size: 1.13em;
     font-weight: 600;
 }
-.job-panel button.job-details {
+.job-panel button.job-details,
+.job-panel .model-selector button {
     padding: .3em .7em;
     margin: 0;
     border: 1px solid alpha(@text, .23);
@@ -873,4 +874,8 @@ keyboard_box {
     color: mix(@bg, @text, .72);
     font-size: .73em;
     margin: 0 0 .2em .3em;
+}
+.job-panel .model-selector button {
+    margin-right: .4em;
+    font-size: .78em;
 }

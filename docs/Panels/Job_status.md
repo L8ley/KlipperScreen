@@ -2,7 +2,9 @@
 
 Drag the printer to rotate it. Tap the nozzle or bed marker to open Temperature with that heater selected. Tap the fan marker to open the fan speed controls. The labels show current readings. Details includes other configured heaters and sensors. Tap the thumbnail beside the filename to enlarge the sliced part.
 
-The model is an open-frame VzBot-style CoreXY schematic. It uses 36 transparent views of the [editable 3D model](../../ks_includes/assets/corexy/corexy.glb). The model illustrates control locations. The toolhead position and bed height are schematic.
+Use the picker beside Details to choose an open-frame VzBot-style CoreXY, an i3-style bed-slinger, or a three-tower delta. KlipperScreen remembers the choice for each printer. Auto reads Klipper's kinematics. It shows the delta for `delta`, the bed-slinger for `cartesian`, `corexz`, or `hybrid_corexz`, and the CoreXY for other values. If your printer has a different frame, choose the closest model manually.
+
+Each model has 36 transparent views. The markers follow the illustrated parts as you rotate. Toolhead position and bed height are schematic. The editable models are available as [CoreXY](../../ks_includes/assets/corexy/corexy.glb), [bed-slinger](../../ks_includes/assets/bedslinger/bedslinger.glb), and [delta](../../ks_includes/assets/delta/delta.glb) files.
 
 While printing, the overview shows the estimated time remaining and layer progress. When paused, it shows the printer's message when available. Resume appears in the same position as Pause. Cancel opens a confirmation dialog.
 
