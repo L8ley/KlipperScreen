@@ -1,8 +1,10 @@
 # Job status
 
-During a print, the overview shows the estimated time remaining, layer progress, and temperatures. Tap a temperature to open its controls. Tap the model thumbnail to enlarge it.
+Drag the printer to rotate it. Tap the nozzle or bed marker to open Temperature with that heater selected. Tap the fan marker to open the fan speed controls. The labels show current readings. Details includes other configured heaters and sensors. Tap the thumbnail beside the filename to enlarge the sliced part.
 
-When the printer pauses, Resume takes the place of Pause. The overview displays the printer's pause message when one is available. Cancel opens a confirmation dialog.
+The model is an open-frame VzBot-style CoreXY schematic. It uses 36 transparent views of the [editable 3D model](../../ks_includes/assets/corexy/corexy.glb). The model illustrates control locations. The toolhead position and bed height are schematic.
+
+While printing, the overview shows the estimated time remaining and layer progress. When paused, it shows the printer's message when available. Resume appears in the same position as Pause. Cancel opens a confirmation dialog.
 
 These screenshots show a simulated print in the Material Dark theme.
 

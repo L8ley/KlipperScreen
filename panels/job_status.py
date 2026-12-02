@@ -14,6 +14,7 @@ from gi.repository import GLib, Gtk, Pango
 from ks_includes.functions import pad_number
 from ks_includes.KlippyGtk import find_widget
 from ks_includes.screen_panel import ScreenPanel
+from ks_includes.widgets.printer_model import PrinterModel
 
 
 class Panel(ScreenPanel):
@@ -38,7 +39,8 @@ class Panel(ScreenPanel):
         self.flow_timeout = None
         self.animation_timeout = None
         self.state_timeout = None
-        self.file_metadata = self.fans = {}
+        self.file_metadata = {}
+        self.fans = {}
         self.state = "standby"
         self.pause_message = ""
         self.remaining_time = "-"
@@ -157,6 +159,16 @@ class Panel(ScreenPanel):
         self.details.get_style_context().add_class("job-details")
         header = Gtk.Box()
         header.get_style_context().add_class("job-header")
+        thumbnail = self._gtk.Button("file")
+        thumbnail.set_hexpand(False)
+        thumbnail.set_vexpand(False)
+        thumbnail.set_no_show_all(True)
+        thumbnail.get_child().show_all()
+        thumbnail.get_style_context().add_class("job-preview")
+        thumbnail.get_accessible().set_name(_("Preview"))
+        thumbnail.connect("clicked", self.show_fullscreen_thumbnail)
+        self.labels["thumbnail"] = thumbnail
+        header.pack_start(thumbnail, False, False, 0)
         header.pack_start(self.labels["file"], True, True, 0)
         header.pack_end(self.details, False, False, 0)
         self.content.pack_start(header, False, False, 0)
@@ -168,18 +180,14 @@ class Panel(ScreenPanel):
 
     def create_overview(self):
         portrait = self._screen.vertical_mode
-        layout = Gtk.Box(
-            orientation=Gtk.Orientation.VERTICAL if portrait else Gtk.Orientation.HORIZONTAL,
-            homogeneous=not portrait,
-        )
-        thumbnail = self._gtk.Button("file")
-        thumbnail.set_no_show_all(True)
-        thumbnail.get_child().show_all()
-        thumbnail.get_style_context().add_class("job-preview")
-        thumbnail.get_accessible().set_name(_("Preview"))
-        thumbnail.connect("clicked", self.show_fullscreen_thumbnail)
-        self.labels["thumbnail"] = thumbnail
-        layout.pack_start(thumbnail, True, True, 0)
+        parts = {}
+        if self._printer.get_tools():
+            parts["nozzle"] = _("Nozzle")
+        if "heater_bed" in self._printer.get_heaters():
+            parts["bed"] = _("Bed")
+        if self.fans:
+            parts["fan"] = _("Part fan") if "fan" in self.fans else _("Fans")
+        self.model = PrinterModel(self._screen, parts, self.open_model_control)
 
         summary = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, hexpand=True
@@ -207,13 +215,23 @@ class Panel(ScreenPanel):
         self.progress_bar = Gtk.ProgressBar()
         self.progress_bar.get_accessible().set_name(_("Print progress"))
         summary.add(self.progress_bar)
-        layout.pack_start(summary, True, True, 0)
+        if portrait:
+            layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            layout.pack_start(self.model, True, True, 0)
+            layout.pack_end(summary, False, False, 0)
+        else:
+            layout = Gtk.Grid(column_homogeneous=True)
+            layout.attach(self.model, 0, 0, 2, 1)
+            layout.attach(summary, 2, 0, 1, 1)
+        return layout
 
-        overview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        overview.pack_start(layout, True, True, 0)
-        self.labels["temp_grid"].get_style_context().add_class("job-temperatures")
-        overview.pack_end(self.labels["temp_grid"], False, False, 0)
-        return overview
+    def open_model_control(self, widget, part):
+        if part == "fan":
+            self._screen.show_panel("fan")
+        else:
+            device = self.current_extruder if part == "nozzle" else "heater_bed"
+            if device:
+                self._screen.show_panel("temperature", extra=device)
 
     def create_status_grid(self, widget=None):
         buttons = {
@@ -286,6 +304,8 @@ class Panel(ScreenPanel):
 
         info = Gtk.Grid(row_homogeneous=True)
         info.get_style_context().add_class("printing-info")
+        self.labels["temp_grid"].get_style_context().add_class("job-temperatures")
+        info.attach(self.labels["temp_grid"], 0, 0, 1, 1)
         info.attach(szfe, 0, 1, 1, 2)
         info.attach(self.buttons["elapsed"], 0, 3, 1, 1)
         info.attach(self.buttons["left"], 0, 4, 1, 1)
@@ -609,6 +629,15 @@ class Panel(ScreenPanel):
                 self.labels["max_accel"].set_label(
                     f"{data['toolhead']['max_accel']:.0f} {self.mms2}"
                 )
+        for part, device in (("nozzle", self.current_extruder), ("bed", "heater_bed")):
+            if device and (device in data or (part == "nozzle" and "toolhead" in data)):
+                value = self._printer.get_stat(device, "temperature")
+                self.model.set_reading(
+                    part, f"{value:.0f}°" if isinstance(value, (int, float)) else "–"
+                )
+        if "fan" in self.fans and "fan" in data:
+            self.model.set_reading("fan", f"{self._printer.get_fan_speed('fan'):.0%}")
+
         if "extruder" in data and "pressure_advance" in data["extruder"]:
             self.labels["advance"].set_label(f"{data['extruder']['pressure_advance']:.3f}")
 
@@ -981,15 +1010,12 @@ class Panel(ScreenPanel):
         self.content.show_all()
 
     def show_file_thumbnail(self):
-        max_width = (
-            self._gtk.content_width if self._screen.vertical_mode else self._gtk.content_width * 0.4
-        )
-        max_height = self._gtk.content_height * (0.33 if self._screen.vertical_mode else 0.48)
+        size = round(self._gtk.font_size * 2)
         filename = self.filename
         self.load_image_async(
             filename,
-            max_width,
-            max_height,
+            size,
+            size,
             callback=lambda pixbuf: self._set_thumbnail(filename, pixbuf),
         )
 

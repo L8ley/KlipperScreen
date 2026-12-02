@@ -798,6 +798,7 @@ keyboard_box {
     margin: 0;
 }
 .job-panel progressbar trough {
+    min-width: 3em;
     border: 0;
     min-height: .28em;
     background: alpha(@text, .17);
@@ -841,4 +842,35 @@ keyboard_box {
 }
 .job-panel button:active {
     box-shadow: inset 0 0 0 2px alpha(@text, .55);
+}
+
+.job-panel button.model-control {
+    background: #263530;
+    border: 1px solid #52615b;
+    border-radius: .52em;
+    margin: 0;
+    padding: .20em .56em;
+}
+.job-panel button.model-control:focus,
+.job-panel button.model-control:active {
+    background: #39554a;
+    border-color: #80dec0;
+}
+.job-panel .model-control label.model-part {
+    color: #d1ded8;
+    font-size: .73em;
+}
+.job-panel .model-control label.model-reading {
+    color: #fff;
+    font-size: 1.08em;
+    font-weight: 600;
+}
+
+.job-panel .job-model {
+    margin: .4em 0;
+}
+.job-panel .model-hint {
+    color: mix(@bg, @text, .72);
+    font-size: .73em;
+    margin: 0 0 .2em .3em;
 }
