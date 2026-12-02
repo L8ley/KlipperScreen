@@ -21,7 +21,7 @@ class Panel(ScreenPanel):
         title = title or _("Job Status")
         super().__init__(screen, title)
         self.thumb_dialog = None
-        self.grid = Gtk.Grid(column_homogeneous=True)
+        self.content.get_style_context().add_class("job-panel")
         self.pos_z = 0.0
         self.extrusion = 100
         self.speed_factor = 1.0
@@ -30,7 +30,7 @@ class Panel(ScreenPanel):
         self.oheight = 0.0
         self.current_extruder = None
         self.fila_section = pi * ((1.75 / 2) ** 2)
-        self.filename_label = {"complete": "Filename"}
+        self.filename_label = {"complete": "", "current": ""}
         self.filename = ""
         self.prev_pos = None
         self.prev_gpos = None
@@ -40,8 +40,9 @@ class Panel(ScreenPanel):
         self.state_timeout = None
         self.file_metadata = self.fans = {}
         self.state = "standby"
+        self.pause_message = ""
+        self.remaining_time = "-"
         self.timeleft_type = "auto"
-        self.progress = 0.0
         self.zoffset = 0.0
         self.flowrate = 0.0
         self.vel = 0.0
@@ -113,7 +114,7 @@ class Panel(ScreenPanel):
                 continue
             self.fans[fan] = {"name": name, "speed": "-"}
 
-        self.labels["file"] = Gtk.Label(label="Filename", hexpand=True)
+        self.labels["file"] = Gtk.Label(hexpand=True)
         self.labels["file"].get_style_context().add_class("printing-filename")
         self.labels["lcdmessage"] = Gtk.Label(no_show_all=True)
         self.labels["lcdmessage"].get_style_context().add_class("printing-status")
@@ -122,31 +123,6 @@ class Panel(ScreenPanel):
             self.labels[label].set_halign(Gtk.Align.START)
             self.labels[label].set_ellipsize(Pango.EllipsizeMode.END)
 
-        fi_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, valign=Gtk.Align.CENTER)
-        fi_box.add(self.labels["file"])
-        fi_box.add(self.labels["lcdmessage"])
-        self.grid.attach(fi_box, 1, 0, 3, 1)
-
-        self.labels["darea"] = Gtk.DrawingArea()
-        self.labels["darea"].connect("draw", self.on_draw)
-
-        box = Gtk.Box(halign=Gtk.Align.CENTER)
-        self.labels["progress_text"] = Gtk.Label(label="0%")
-        self.labels["progress_text"].get_style_context().add_class("printing-progress-text")
-        box.add(self.labels["progress_text"])
-
-        overlay = Gtk.Overlay(hexpand=True)
-        overlay.set_size_request(*(self._gtk.font_size * 5,) * 2)
-        overlay.add(self.labels["darea"])
-        overlay.add_overlay(box)
-        self.grid.attach(overlay, 0, 0, 1, 1)
-
-        self.labels["thumbnail"] = self._gtk.Button("file")
-        self.labels["thumbnail"].set_hexpand(False)
-        self.labels["thumbnail"].get_style_context().add_class("printing-thumbnail")
-        self.labels["thumbnail"].connect("clicked", self.show_fullscreen_thumbnail)
-        self.labels["info_grid"] = Gtk.Grid()
-        self.labels["info_grid"].attach(self.labels["thumbnail"], 0, 0, 1, 1)
         self.current_extruder = self._printer.get_stat("toolhead", "extruder")
         if self.current_extruder:
             diameter = float(
@@ -159,15 +135,85 @@ class Panel(ScreenPanel):
         self.buttons["button_grid"] = Gtk.Grid(
             row_homogeneous=True, column_homogeneous=True, vexpand=False
         )
-        self.grid.attach(self.buttons["button_grid"], 0, 3, 4, 1)
-
         self.create_status_grid()
         self.create_extrusion_grid()
         self.create_time_grid()
         self.create_move_grid()
-        self.grid.attach(self.labels["info_grid"], 0, 1, 4, 2)
-        self.switch_info(info=self.status_grid)
-        self.content.add(self.grid)
+        self.overview = self.create_overview()
+        self.pages = Gtk.Stack(hhomogeneous=False, vhomogeneous=False, vexpand=True)
+        for page in (
+            self.overview,
+            self.status_grid,
+            self.extrusion_grid,
+            self.time_grid,
+            self.move_grid,
+        ):
+            self.pages.add(page)
+
+        self.details = self._gtk.Button(label=_("Details"), lines=1)
+        self.details.set_hexpand(False)
+        self.details.set_vexpand(False)
+        self.details.connect("clicked", self.toggle_details)
+        self.details.get_style_context().add_class("job-details")
+        header = Gtk.Box()
+        header.get_style_context().add_class("job-header")
+        header.pack_start(self.labels["file"], True, True, 0)
+        header.pack_end(self.details, False, False, 0)
+        self.content.pack_start(header, False, False, 0)
+        self.content.pack_start(self.pages, True, True, 0)
+        self.content.pack_start(self.buttons["button_grid"], False, False, 0)
+        self.buttons["button_grid"].get_style_context().add_class("job-actions")
+        self.pages.show_all()
+        self.switch_info(info=self.overview)
+
+    def create_overview(self):
+        portrait = self._screen.vertical_mode
+        layout = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL if portrait else Gtk.Orientation.HORIZONTAL,
+            homogeneous=not portrait,
+        )
+        thumbnail = self._gtk.Button("file")
+        thumbnail.set_no_show_all(True)
+        thumbnail.get_child().show_all()
+        thumbnail.get_style_context().add_class("job-preview")
+        thumbnail.get_accessible().set_name(_("Preview"))
+        thumbnail.connect("clicked", self.show_fullscreen_thumbnail)
+        self.labels["thumbnail"] = thumbnail
+        layout.pack_start(thumbnail, True, True, 0)
+
+        summary = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, hexpand=True
+        )
+        summary.get_style_context().add_class("job-summary")
+        self.labels["caption"] = Gtk.Label(label=_("Time remaining"), xalign=0, no_show_all=True)
+        self.labels["caption"].get_style_context().add_class("job-caption")
+        summary.add(self.labels["caption"])
+        self.labels["headline"] = Gtk.Label(label="-", xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        self.labels["headline"].get_style_context().add_class("job-headline")
+        summary.add(self.labels["headline"])
+        self.labels["lcdmessage"].set_xalign(0)
+        self.labels["lcdmessage"].set_line_wrap(True)
+        self.labels["lcdmessage"].set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        self.labels["lcdmessage"].set_lines(2)
+        summary.add(self.labels["lcdmessage"])
+
+        progress = Gtk.Box()
+        progress.get_style_context().add_class("job-progress-labels")
+        self.labels["progress_text"] = Gtk.Label(label="0%")
+        progress.pack_start(self.labels["progress_text"], False, False, 0)
+        self.labels["overview_layer"] = Gtk.Label(xalign=1, ellipsize=Pango.EllipsizeMode.END)
+        progress.pack_end(self.labels["overview_layer"], True, True, 0)
+        summary.add(progress)
+        self.progress_bar = Gtk.ProgressBar()
+        self.progress_bar.get_accessible().set_name(_("Print progress"))
+        summary.add(self.progress_bar)
+        layout.pack_start(summary, True, True, 0)
+
+        overview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        overview.pack_start(layout, True, True, 0)
+        self.labels["temp_grid"].get_style_context().add_class("job-temperatures")
+        overview.pack_end(self.labels["temp_grid"], False, False, 0)
+        return overview
 
     def create_status_grid(self, widget=None):
         buttons = {
@@ -185,15 +231,8 @@ class Panel(ScreenPanel):
 
         self.buttons["extruder"] = {}
         for i, extruder in enumerate(self._printer.get_tools()):
-            self.labels[extruder] = Gtk.Label(label="-")
-            self.buttons["extruder"][extruder] = self._gtk.Button(
-                f"extruder-{i}", "", None, self.bts, Gtk.PositionType.LEFT, 1
-            )
-            self.buttons["extruder"][extruder].set_label(self.labels[extruder].get_text())
-            self.buttons["extruder"][extruder].connect(
-                "clicked", self.menu_item_clicked, {"panel": "temperature", "extra": extruder}
-            )
-            self.buttons["extruder"][extruder].set_halign(Gtk.Align.START)
+            name = _("Nozzle") if self._printer.extrudercount == 1 else f"{_('Nozzle')} {i}"
+            self.buttons["extruder"][extruder] = self.temperature_button(extruder, name)
 
         self.labels["temp_grid"] = Gtk.Grid(column_homogeneous=True)
         nlimit = 2 if self._screen.width <= 500 else 3
@@ -210,26 +249,11 @@ class Panel(ScreenPanel):
                     self.buttons["extruder"][self.current_extruder], n, 0, 1, 1
                 )
                 n += 1
-        self.buttons["heater"] = {}
         for dev in self._printer.get_heaters():
             if n >= nlimit:
                 break
-            if dev == "heater_bed":
-                self.buttons["heater"][dev] = self._gtk.Button(
-                    "bed", "", None, self.bts, Gtk.PositionType.LEFT, 1
-                )
-            else:
-                self.buttons["heater"][dev] = self._gtk.Button(
-                    "heater", "", None, self.bts, Gtk.PositionType.LEFT, 1
-                )
-            self.labels[dev] = Gtk.Label(label="-")
-
-            self.buttons["heater"][dev].set_label(self.labels[dev].get_text())
-            self.buttons["heater"][dev].connect(
-                "clicked", self.menu_item_clicked, {"panel": "temperature", "extra": dev}
-            )
-            self.buttons["heater"][dev].set_halign(Gtk.Align.START)
-            self.labels["temp_grid"].attach(self.buttons["heater"][dev], n, 0, 1, 1)
+            name = _("Bed") if dev == "heater_bed" else self.prettify(dev.split(" ", 1)[-1])
+            self.labels["temp_grid"].attach(self.temperature_button(dev, name), n, 0, 1, 1)
             n += 1
         extra_item = not self._show_heater_power
         if self.ks_printer_cfg is not None:
@@ -246,36 +270,42 @@ class Panel(ScreenPanel):
                                 nlimit += 1
                             if n >= nlimit:
                                 break
-                            self.buttons["heater"][device] = self._gtk.Button(
-                                "heat-up", "", None, self.bts, Gtk.PositionType.LEFT, 1
-                            )
-                            self.labels[device] = Gtk.Label(label="-")
-                            self.buttons["heater"][device].set_label(self.labels[device].get_text())
-                            self.buttons["heater"][device].connect(
-                                "clicked", self.menu_item_clicked, {"panel": "temperature"}
-                            )
-                            self.buttons["heater"][device].set_halign(Gtk.Align.START)
                             self.labels["temp_grid"].attach(
-                                self.buttons["heater"][device], n, 0, 1, 1
+                                self.temperature_button(device, name), n, 0, 1, 1
                             )
                             n += 1
                             break
 
         szfe = Gtk.Grid(column_homogeneous=True)
-        szfe.attach(self.buttons["speed"], 0, 0, 3, 1)
-        szfe.attach(self.buttons["z"], 2, 0, 2, 1)
+        szfe.attach(self.buttons["speed"], 0, 0, 1, 1)
+        szfe.attach(self.buttons["z"], 1, 0, 1, 1)
         if self._printer.get_tools():
-            szfe.attach(self.buttons["extrusion"], 0, 1, 3, 1)
+            szfe.attach(self.buttons["extrusion"], 0, 1, 1, 1)
         if self._printer.get_fans():
-            szfe.attach(self.buttons["fan"], 2, 1, 2, 1)
+            szfe.attach(self.buttons["fan"], 1, 1, 1, 1)
 
         info = Gtk.Grid(row_homogeneous=True)
         info.get_style_context().add_class("printing-info")
-        info.attach(self.labels["temp_grid"], 0, 0, 1, 1)
         info.attach(szfe, 0, 1, 1, 2)
         info.attach(self.buttons["elapsed"], 0, 3, 1, 1)
         info.attach(self.buttons["left"], 0, 4, 1, 1)
         self.status_grid = info
+
+    def temperature_button(self, device, name):
+        button = self._gtk.Button()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        caption = Gtk.Label(label=name, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        caption.get_style_context().add_class("job-caption")
+        self.labels[device] = Gtk.Label(label="-", xalign=0, wrap=True, lines=2)
+        box.add(caption)
+        box.add(self.labels[device])
+        button.add(box)
+        button.get_accessible().set_name(name)
+        item = {"panel": "temperature"}
+        if not device.startswith("temperature_sensor "):
+            item["extra"] = device
+        button.connect("clicked", self.menu_item_clicked, item)
+        return button
 
     def create_extrusion_grid(self, widget=None):
         goback = self._gtk.Button("back", None, "color1", self.bts, Gtk.PositionType.TOP, False)
@@ -353,30 +383,21 @@ class Panel(ScreenPanel):
         self.buttons["left"].connect("clicked", self.switch_info, self.time_grid)
 
     def switch_info(self, widget=None, info=None):
-        if not info:
-            logging.debug("No info to attach")
-            return
-        if self._screen.vertical_mode:
-            self.labels["info_grid"].remove_row(1)
-            self.labels["info_grid"].attach(info, 0, 1, 1, 1)
-        else:
-            self.labels["info_grid"].remove_column(1)
-            self.labels["info_grid"].attach(info, 1, 0, 1, 1)
-        self.labels["info_grid"].show_all()
+        self.pages.set_visible_child(info)
+        self.details.set_label(_("Details") if info == self.overview else _("Overview"))
 
-    def on_draw(self, da, ctx):
-        w = da.get_allocated_width()
-        h = da.get_allocated_height()
-        r = min(w, h) * 0.42
+    def toggle_details(self, widget):
+        page = (
+            self.status_grid if self.pages.get_visible_child() == self.overview else self.overview
+        )
+        self.switch_info(info=page)
 
-        ctx.set_source_rgb(0.13, 0.13, 0.13)
-        ctx.set_line_width(self._gtk.font_size * 0.75)
-        ctx.translate(w / 2, h / 2)
-        ctx.arc(0, 0, r, 0, 2 * pi)
-        ctx.stroke()
-        ctx.set_source_rgb(0.718, 0.110, 0.110)
-        ctx.arc(0, 0, r, 3 / 2 * pi, 3 / 2 * pi + (self.progress * 2 * pi))
-        ctx.stroke()
+    def back(self):
+        page = self.pages.get_visible_child()
+        if page == self.overview:
+            return False
+        self.switch_info(info=self.overview if page == self.status_grid else self.status_grid)
+        return True
 
     def activate(self):
         if self.flow_timeout is None:
@@ -398,18 +419,20 @@ class Panel(ScreenPanel):
 
     def create_buttons(self):
         self.buttons = {
-            "cancel": self._gtk.Button("stop", _("Cancel"), "color2"),
-            "control": self._gtk.Button("settings", _("Settings"), "color3"),
-            "fine_tune": self._gtk.Button("fine-tune", _("Fine Tuning"), "color4"),
+            "cancel": self._gtk.Button(label=_("Cancel"), lines=1),
+            "control": self._gtk.Button(label=_("Settings"), lines=1),
+            "fine_tune": self._gtk.Button(label=_("Fine Tuning"), lines=1),
             "menu": self._gtk.Button("complete", _("Main Menu"), "color4"),
-            "pause": self._gtk.Button("pause", _("Pause"), "color1"),
+            "pause": self._gtk.Button(label=_("Pause"), lines=1),
             "restart": self._gtk.Button("refresh", _("Restart"), "color3"),
-            "resume": self._gtk.Button("resume", _("Resume"), "color1"),
+            "resume": self._gtk.Button(label=_("Resume"), lines=1),
             "save_offset_probe": self._gtk.Button("home-z", _("Save Z") + "\n" + "Probe", "color1"),
             "save_offset_endstop": self._gtk.Button(
                 "home-z", _("Save Z") + "\n" + "Endstop", "color2"
             ),
         }
+        self.buttons["pause"].get_style_context().add_class("job-primary")
+        self.buttons["resume"].get_style_context().add_class("job-primary")
         self.buttons["cancel"].connect("clicked", self.cancel)
         self.buttons["control"].connect("clicked", self._screen._go_to_submenu, "")
         self.buttons["fine_tune"].connect("clicked", self.menu_item_clicked, {"panel": "fine_tune"})
@@ -536,6 +559,7 @@ class Panel(ScreenPanel):
             self.buttons[arg].set_sensitive(False)
 
     def new_print(self):
+        self.remaining_time = "-"
         self._screen.screensaver.close()
         if "virtual_sdcard" in self._printer.data:
             logging.info("resetting progress")
@@ -567,17 +591,6 @@ class Panel(ScreenPanel):
                     self._printer.get_stat(x, "power"),
                     digits=0,
                 )
-                if x in self.buttons["extruder"]:
-                    self.buttons["extruder"][x].set_label(self.labels[x].get_text())
-                elif x in self.buttons["heater"]:
-                    self.buttons["heater"][x].set_label(self.labels[x].get_text())
-
-        if "display_status" in data and "message" in data["display_status"]:
-            if data["display_status"]["message"]:
-                self.labels["lcdmessage"].set_label(f"{data['display_status']['message']}")
-                self.labels["lcdmessage"].show()
-            else:
-                self.labels["lcdmessage"].hide()
 
         if "toolhead" in data:
             if (
@@ -673,8 +686,10 @@ class Panel(ScreenPanel):
             if "state" in data["print_stats"]:
                 self.set_state(
                     data["print_stats"]["state"],
-                    msg=data["print_stats"].get("message", ""),
+                    msg=data["print_stats"].get("message"),
                 )
+            elif "message" in data["print_stats"] and self.state == "paused":
+                self.pause_message = data["print_stats"]["message"] or ""
             if "filename" in data["print_stats"]:
                 self.update_filename(data["print_stats"]["filename"])
             if "filament_used" in data["print_stats"]:
@@ -697,12 +712,23 @@ class Panel(ScreenPanel):
                         f"{data['print_stats']['info']['current_layer']} / "
                         f"{self.labels['total_layers'].get_text()}"
                     )
+                    self.labels["overview_layer"].set_text(
+                        _("Layer {layer}").format(layer=self.labels["layer"].get_text())
+                    )
             if "total_duration" in data["print_stats"]:
                 self.labels["duration"].set_label(
                     self.format_time(data["print_stats"]["total_duration"])
                 )
             if self.state in ["printing", "paused"]:
                 self.update_time_left()
+
+        if "display_status" in data or "print_stats" in data:
+            self.update_message()
+
+    def update_message(self):
+        message = self.pause_message or self._printer.get_stat("display_status", "message")
+        self.labels["lcdmessage"].set_text(message or "")
+        self.labels["lcdmessage"].set_visible(bool(message))
 
     def update_flow(self):
         if not self.flowstore:
@@ -789,6 +815,18 @@ class Panel(ScreenPanel):
             )
             self.buttons["left"].set_label(remaining_label)
             find_widget(self.buttons["left"], Gtk.Label).set_ellipsize(Pango.EllipsizeMode.END)
+        seconds_left = estimated - print_duration
+        if seconds_left > 0:
+            hours, minutes = divmod(max(1, int(seconds_left // 60)), 60)
+            self.remaining_time = (
+                _("{hours}h {minutes:02}m").format(hours=hours, minutes=minutes)
+                if hours
+                else _("{minutes} min").format(minutes=minutes)
+            )
+        else:
+            self.remaining_time = "-"
+        if self.state == "printing":
+            self.labels["headline"].set_text(self.remaining_time)
         self.update_progress(progress)
 
     def estimate_time(
@@ -839,36 +877,49 @@ class Panel(ScreenPanel):
         return len(excluded_objects) / len(objects)
 
     def update_progress(self, progress: float):
-        self.progress = progress
+        progress = min(max(progress, 0), 1)
+        self.progress_bar.set_fraction(progress)
         self.labels["progress_text"].set_label(f"{trunc(progress * 100)}%")
-        self.labels["darea"].queue_draw()
 
-    def set_state(self, state, msg=""):
+    def set_state(self, state, msg=None):
         if state == "printing":
-            self._screen.set_panel_title(
-                _("Printing") if self._printer.extrudercount > 0 else _("Working")
-            )
+            title = _("Printing") if self._printer.extrudercount > 0 else _("Working")
         elif state == "complete":
             self.update_progress(1)
-            self._screen.set_panel_title(_("Complete"))
+            title = _("Complete")
             self.buttons["left"].set_label("-")
             self._add_timeout(self._config.get_main_config().getint("job_complete_timeout", 0))
         elif state == "error":
-            self._screen.set_panel_title(_("Error"))
-            self._screen.show_popup_message(msg)
+            title = _("Error")
+            self._screen.show_popup_message(msg or "")
             self._add_timeout(self._config.get_main_config().getint("job_error_timeout", 0))
         elif state == "cancelling":
-            self._screen.set_panel_title(_("Cancelling"))
+            title = _("Cancelling")
         elif state == "cancelled" or (state == "standby" and self.state == "cancelled"):
-            self._screen.set_panel_title(_("Cancelled"))
+            title = _("Cancelled")
             self._add_timeout(self._config.get_main_config().getint("job_cancelled_timeout", 0))
         elif state == "paused":
-            self._screen.set_panel_title(_("Paused"))
+            title = _("Paused")
         elif state == "standby":
-            self._screen.set_panel_title(_("Standby"))
+            title = _("Standby")
+        else:
+            title = state
+        self._screen.set_panel_title(title)
+        self.labels["caption"].set_visible(state == "printing")
+        self.labels["headline"].set_text(self.remaining_time if state == "printing" else title)
+        if state == "paused":
+            self.content.get_style_context().add_class("job-paused")
+            if msg is not None:
+                self.pause_message = msg
+        else:
+            self.content.get_style_context().remove_class("job-paused")
+            self.pause_message = ""
+        self.update_message()
         if self.state != state:
             logging.debug(f"Changing job_status state from '{self.state}' to '{state}'")
             self.state = state
+            if state == "paused":
+                self.switch_info(info=self.overview)
             if self.thumb_dialog:
                 self.close_dialog(self.thumb_dialog)
             self.show_buttons_for_state()
@@ -884,20 +935,11 @@ class Panel(ScreenPanel):
     def show_buttons_for_state(self):
         self.buttons["button_grid"].remove_row(0)
         self.buttons["button_grid"].insert_row(0)
-        if self.state == "printing":
-            self.buttons["button_grid"].attach(self.buttons["pause"], 0, 0, 1, 1)
-            self.buttons["button_grid"].attach(self.buttons["cancel"], 1, 0, 1, 1)
-            self.buttons["button_grid"].attach(self.buttons["fine_tune"], 2, 0, 1, 1)
-            self.buttons["button_grid"].attach(self.buttons["control"], 3, 0, 1, 1)
-            self.enable_button("pause", "cancel")
-            self._gtk.Button_busy(self.buttons["cancel"], False)
-            self.can_close = False
-        elif self.state == "paused":
-            self.buttons["button_grid"].attach(self.buttons["resume"], 0, 0, 1, 1)
-            self.buttons["button_grid"].attach(self.buttons["cancel"], 1, 0, 1, 1)
-            self.buttons["button_grid"].attach(self.buttons["fine_tune"], 2, 0, 1, 1)
-            self.buttons["button_grid"].attach(self.buttons["control"], 3, 0, 1, 1)
-            self.enable_button("resume", "cancel")
+        if self.state in ("printing", "paused"):
+            primary = "pause" if self.state == "printing" else "resume"
+            for column, name in enumerate((primary, "fine_tune", "control", "cancel")):
+                self.buttons["button_grid"].attach(self.buttons[name], column, 0, 1, 1)
+            self.enable_button(primary, "cancel")
             self._gtk.Button_busy(self.buttons["cancel"], False)
             self.can_close = False
         elif self.state == "cancelling":
@@ -939,26 +981,25 @@ class Panel(ScreenPanel):
         self.content.show_all()
 
     def show_file_thumbnail(self):
-        if self._screen.vertical_mode:
-            max_width = self._screen.width * 0.9
-            max_height = self._screen.height / 4
-        else:
-            max_width = self._screen.width * 0.25
-            max_height = self._gtk.content_height * 0.47
-        width = min(self.labels["thumbnail"].get_allocated_height(), max_width)
-        height = min(self.labels["thumbnail"].get_allocated_height(), max_height)
-        if width <= 1 or height <= 1:
-            width = max_width
-            height = max_height
+        max_width = (
+            self._gtk.content_width if self._screen.vertical_mode else self._gtk.content_width * 0.4
+        )
+        max_height = self._gtk.content_height * (0.33 if self._screen.vertical_mode else 0.48)
+        filename = self.filename
         self.load_image_async(
-            self.filename, width, height, callback=lambda p: self._set_thumbnail(p)
+            filename,
+            max_width,
+            max_height,
+            callback=lambda pixbuf: self._set_thumbnail(filename, pixbuf),
         )
 
-    def _set_thumbnail(self, pixbuf):
-        if not self.content.get_parent():
+    def _set_thumbnail(self, filename, pixbuf):
+        if filename != self.filename or not self.content.get_parent():
             return
-        if image := find_widget(self.labels["thumbnail"], Gtk.Image):
+        button = self.labels["thumbnail"]
+        if image := find_widget(button, Gtk.Image):
             image.set_from_pixbuf(pixbuf)
+        button.set_visible(pixbuf is not None)
 
     def show_fullscreen_thumbnail(self, widget):
         width = self._screen.width * 0.9
@@ -988,6 +1029,8 @@ class Panel(ScreenPanel):
             return
 
         self.filename = filename
+        self.labels["thumbnail"].hide()
+        self.labels["overview_layer"].set_text("")
         logging.debug(f"Updating filename to {filename}")
         self.labels["file"].set_label(os.path.splitext(self.filename)[0])
         self.filename_label = {

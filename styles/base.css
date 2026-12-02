@@ -741,3 +741,104 @@ keyboard_box {
 .no-border {
     border: 0;
 }
+
+.job-panel {
+    padding: .45em .7em .5em;
+}
+.job-panel .job-header {
+    border-bottom: 1px solid alpha(@text, .16);
+    padding-bottom: .3em;
+}
+.job-panel .printing-filename {
+    font-size: 1.13em;
+    font-weight: 600;
+}
+.job-panel button.job-details {
+    padding: .3em .7em;
+    margin: 0;
+    border: 1px solid alpha(@text, .23);
+    border-radius: 2em;
+    background: transparent;
+}
+.job-panel button.job-details label {
+    font-size: .82em;
+}
+.job-panel button.job-preview {
+    margin: .55em .3em .55em 0;
+    padding: 0;
+    border: 0;
+    border-radius: .65em;
+    background: mix(@bg, @text, .045);
+}
+.job-panel .job-summary {
+    margin: .45em .55em;
+}
+.job-panel .job-caption {
+    font-size: .86em;
+    color: mix(@bg, @text, .74);
+}
+.job-panel .job-headline {
+    font-size: 2.4em;
+    font-weight: 600;
+    letter-spacing: -1.5px;
+}
+.job-panel .printing-status {
+    font-size: .9em;
+    font-style: normal;
+    font-weight: normal;
+}
+.job-panel .job-progress-labels {
+    margin: .7em 0 .25em;
+}
+.job-panel .job-progress-labels label {
+    font-size: .84em;
+}
+.job-panel progressbar {
+    padding: 0;
+    margin: 0;
+}
+.job-panel progressbar trough {
+    border: 0;
+    min-height: .28em;
+    background: alpha(@text, .17);
+    border-radius: 1em;
+}
+.job-panel progressbar progress {
+    min-height: .28em;
+    background: #85d7bb;
+    border-radius: 1em;
+}
+.job-panel.job-paused progressbar progress {
+    background: #eeb661;
+}
+.job-panel .job-temperatures {
+    border-top: 1px solid alpha(@text, .16);
+}
+.job-panel .job-temperatures button {
+    margin: 0;
+    padding: .35em .2em;
+    background: transparent;
+}
+.job-panel .job-actions button {
+    margin: .12em;
+    padding: .58em .1em;
+    border: 0;
+    border-radius: .5em;
+    background: mix(@bg, @text, .1);
+}
+.job-panel .job-actions button label {
+    font-size: .91em;
+}
+.job-panel .job-actions button.job-primary {
+    background: #85d7bb;
+}
+.job-panel.job-paused .job-actions button.job-primary {
+    background: #eeb661;
+}
+.job-panel .job-actions button.job-primary label {
+    color: #12201c;
+    font-weight: bold;
+}
+.job-panel button:active {
+    box-shadow: inset 0 0 0 2px alpha(@text, .55);
+}

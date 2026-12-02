@@ -1,13 +1,17 @@
-# Job Status
+# Job status
 
-Also known as "Print Status" or the "printing panel" shows the relevant information of the current print.
+During a print, the overview shows the estimated time remaining, layer progress, and temperatures. Tap a temperature to open its controls. Tap the model thumbnail to enlarge it.
 
-![Screenshot](../img/panels/job_status.png)
+When the printer pauses, Resume takes the place of Pause. The overview displays the printer's pause message when one is available. Cancel opens a confirmation dialog.
 
-!!! tip
-    the third row shows the LCD message (`M117`)
+These screenshots show a simulated print in the Material Dark theme.
 
-This panel has more information than it shows by default, just click/tap the corresponding the status buttons to access the extra information
+| Landscape, 800 × 480 | Portrait, 480 × 800 |
+| --- | --- |
+| ![Printing in landscape](../img/panels/job_status.png) | ![Printing in portrait](../img/panels/job_status_portrait_printing.png) |
+| ![Paused in landscape](../img/panels/job_status_paused.png) | ![Paused in portrait](../img/panels/job_status_portrait_paused.png) |
+
+Tap **Details** to inspect motion, extrusion, fan speed, or time estimates. Tap **Overview** to return to the model and progress bar.
 
 ## Position info
 ![speed_screenshot](../img/panels/job_status_speed.png)
